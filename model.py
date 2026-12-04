@@ -60,8 +60,29 @@ def make_loader(X, y, batch_size=64, seed=0, shuffle=True):
     g.manual_seed(seed)
     return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, generator=g)
 
-# Step 3 - DeliveryNet (not yet solved)
-# TODO: implement
+# Step 3 - DeliveryNet
+import torch
+import torch.nn as nn
+
+
+class DeliveryNet(nn.Module):
+    """MLP that standardizes raw inputs with stored mean/std, then returns 2 logits."""
+
+    def __init__(self, mean, std, hidden=32):
+        super().__init__()
+        mean = torch.as_tensor(mean, dtype=torch.float32).detach().clone().flatten()
+        std = torch.as_tensor(std, dtype=torch.float32).detach().clone().flatten()
+        self.register_buffer("mean", mean)
+        self.register_buffer("std", std)
+        n_features = mean.numel()
+        self.layers = nn.Sequential(
+            nn.Linear(n_features, hidden), nn.ReLU(),
+            nn.Linear(hidden, hidden), nn.ReLU(),
+            nn.Linear(hidden, 2),
+        )
+
+    def forward(self, x):
+        return self.layers((x - self.mean) / self.std)
 
 # Step 4 - train_model (not yet solved)
 # TODO: implement
