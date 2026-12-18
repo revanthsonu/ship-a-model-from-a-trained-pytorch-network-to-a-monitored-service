@@ -242,8 +242,34 @@ def export_model(model, example_input):
     torch.jit.save(traced, buffer)
     return buffer.getvalue()
 
-# Step 10 - batch_predict (not yet solved)
-# TODO: implement
+# Step 10 - batch_predict
+import numpy as np
+import torch
+
+
+def batch_predict(model, rows, max_batch=32):
+    """Late-delivery probability for each row, using as few forward passes as possible."""
+    import numpy as np
+    import torch
+
+    if max_batch < 1:
+        raise ValueError("max_batch must be at least 1")
+    if len(rows) == 0:
+        return [], 0
+
+    X = np.asarray(rows, dtype=np.float32)
+    model.eval()
+
+    probs = []
+    calls = 0
+    with torch.no_grad():
+        for start in range(0, len(X), max_batch):
+            chunk = torch.from_numpy(X[start:start + max_batch])
+            p = torch.softmax(model(chunk), dim=1)[:, 1]
+            probs.extend(p.tolist())
+            calls += 1
+
+    return probs, calls
 
 # Step 11 - quantize_weights (not yet solved)
 # TODO: implement
