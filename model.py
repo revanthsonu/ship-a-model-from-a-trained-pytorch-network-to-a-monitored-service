@@ -358,6 +358,46 @@ def drift_report(reference, live, names, bins=10, threshold=0.2):
 
     return {"psi": psi, "drifted": drifted}
 
-# Step 13 - shadow_compare (not yet solved)
-# TODO: implement
+# Step 13 - shadow_compare
+import numpy as np
+
+
+def shadow_compare(prod_probs, cand_probs, labels, min_labeled=200, min_gain=0.01, threshold=0.5):
+    """Decide promote / reject / hold for a candidate from a shadow run."""
+    import numpy as np
+
+    prod = np.asarray(prod_probs, dtype=float)
+    cand = np.asarray(cand_probs, dtype=float)
+    y = np.asarray(labels, dtype=float)          # None -> nan as well
+    if not (len(prod) == len(cand) == len(y)):
+        raise ValueError("prod_probs, cand_probs and labels must have the same length")
+
+    prod_pred = (prod >= threshold).astype(int)
+    cand_pred = (cand >= threshold).astype(int)
+
+    agreement = float((prod_pred == cand_pred).mean()) if len(prod) else None
+
+    known = ~np.isnan(y)
+    labeled = int(known.sum())
+
+    result = {
+        "agreement": agreement,
+        "labeled": labeled,
+        "prod_accuracy": None,
+        "cand_accuracy": None,
+    }
+
+    if labeled < min_labeled:
+        result["decision"] = "hold"
+        return result
+
+    y_known = y[known].astype(int)
+    prod_acc = float((prod_pred[known] == y_known).mean())
+    cand_acc = float((cand_pred[known] == y_known).mean())
+    result["prod_accuracy"] = prod_acc
+    result["cand_accuracy"] = cand_acc
+
+    # Small tolerance so an exact gain of min_gain isn't lost to float error (e.g. 0.72 - 0.71).
+    result["decision"] = "promote" if cand_acc - prod_acc >= min_gain - 1e-12 else "reject"
+    return result
 
