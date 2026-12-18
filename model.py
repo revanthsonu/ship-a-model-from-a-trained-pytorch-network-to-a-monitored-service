@@ -139,8 +139,44 @@ def predict_proba(model, X):
         probs = torch.softmax(logits, dim=1)[:, 1]
     return probs.numpy()
 
-# Step 6 - validate_request (not yet solved)
-# TODO: implement
+# Step 6 - validate_request
+def validate_request(payload):
+    """(row, []) for a valid request, (None, errors) otherwise."""
+    import numbers
+
+    # (name, low, high, must_be_whole), in the required check/row order
+    fields = [
+        ("distance_km",   0, 100, False),
+        ("items",         1,  50, True),
+        ("hour",          0,  23, True),
+        ("driver_rating", 1,   5, False),
+        ("traffic_index", 0,   2, False),
+        ("rain",          0,   1, True),
+    ]
+
+    errors = []
+    row = []
+
+    for name, lo, hi, whole in fields:
+        v = payload.get(name)
+        if v is None:
+            errors.append(f"missing: {name}")
+        elif not isinstance(v, numbers.Real) or isinstance(v, bool):
+            errors.append(f"not a number: {name}")
+        elif whole and not (isinstance(v, numbers.Integral) or float(v).is_integer()):
+            errors.append(f"not a whole number: {name}")
+        elif not (lo <= v <= hi):
+            errors.append(f"out of range: {name}")
+        else:
+            row.append(float(v))
+
+    known = {name for name, *_ in fields}
+    for key in sorted((k for k in payload if k not in known), key=str):
+        errors.append(f"unknown field: {key}")
+
+    if errors:
+        return None, errors
+    return row, []
 
 # Step 7 - save_artifact (not yet solved)
 # TODO: implement
