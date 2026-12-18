@@ -271,8 +271,47 @@ def batch_predict(model, rows, max_batch=32):
 
     return probs, calls
 
-# Step 11 - quantize_weights (not yet solved)
-# TODO: implement
+# Step 11 - quantize_weights
+import copy
+import torch
+from torch import nn
+
+
+def quantize_weights(model, bits=8):
+    """Copy of the model with per-row symmetric weight quantization, plus storage sizes."""
+    import copy
+    import torch
+    from torch import nn
+
+    if bits < 2:
+        raise ValueError("bits must be at least 2 (bits=1 gives L=0)")
+    L = 2 ** (bits - 1) - 1
+
+    qmodel = copy.deepcopy(model)
+
+    n_weights = n_biases = n_rows = 0
+    with torch.no_grad():
+        for m in qmodel.modules():
+            if not isinstance(m, nn.Linear):
+                continue
+            W = m.weight
+            max_abs = W.abs().amax(dim=1, keepdim=True)          # one value per output row
+            scale = torch.where(max_abs == 0, torch.ones_like(max_abs), max_abs / L)
+            W.copy_(torch.clamp(torch.round(W / scale), -L, L) * scale)
+
+            n_weights += W.numel()
+            n_rows += W.shape[0]
+            if m.bias is not None:
+                n_biases += m.bias.numel()
+
+    float_bytes = 4 * (n_weights + n_biases)
+    quantized_bytes = (n_weights * bits) // 8 + 4 * n_rows + 4 * n_biases
+    size = {
+        "float_bytes": float_bytes,
+        "quantized_bytes": quantized_bytes,
+        "ratio": round(float_bytes / quantized_bytes, 2) if quantized_bytes else 0.0,
+    }
+    return qmodel, size
 
 # Step 12 - drift_report (not yet solved)
 # TODO: implement
