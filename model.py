@@ -178,8 +178,28 @@ def validate_request(payload):
         return None, errors
     return row, []
 
-# Step 7 - save_artifact (not yet solved)
-# TODO: implement
+# Step 7 - save_artifact
+import io
+import torch
+
+
+def save_artifact(model, metadata):
+    """Bytes holding the state dict, the hidden width and the metadata."""
+    from torch import nn
+
+    first_linear = next((m for m in model.modules() if isinstance(m, nn.Linear)), None)
+    if first_linear is None:
+        raise ValueError("model has no nn.Linear layer to read the hidden width from")
+
+    artifact = {
+        "state_dict": model.state_dict(),
+        "hidden": int(first_linear.out_features),
+        "metadata": dict(metadata),
+    }
+
+    buffer = io.BytesIO()
+    torch.save(artifact, buffer)
+    return buffer.getvalue()
 
 # Step 8 - load_artifact (not yet solved)
 # TODO: implement
