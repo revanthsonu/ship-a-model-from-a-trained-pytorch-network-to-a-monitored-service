@@ -313,8 +313,50 @@ def quantize_weights(model, bits=8):
     }
     return qmodel, size
 
-# Step 12 - drift_report (not yet solved)
-# TODO: implement
+# Step 12 - drift_report
+import numpy as np
+
+
+def drift_report(reference, live, names, bins=10, threshold=0.2):
+    """Per-column PSI between training (reference) and live inputs."""
+    import numpy as np
+
+    ref = np.asarray(reference, dtype=float)
+    liv = np.asarray(live, dtype=float)
+    if ref.ndim == 1:
+        ref = ref[:, None]
+    if liv.ndim == 1:
+        liv = liv[:, None]
+
+    eps = 1e-6
+    psi, drifted = {}, []
+
+    for j, name in enumerate(names):
+        r, l = ref[:, j], liv[:, j]
+        uniq = np.unique(r)
+
+        if len(uniq) <= bins:
+            # One bucket per distinct reference value + one for unseen live values.
+            r_counts = np.array([(r == u).sum() for u in uniq] + [0])
+            l_counts = np.array([(l == u).sum() for u in uniq] + [(~np.isin(l, uniq)).sum()])
+        else:
+            edges = np.unique(np.quantile(r, np.linspace(0, 1, bins + 1)))
+            inner = edges[1:-1]
+            n_buckets = len(inner) + 1
+            # side="right": a value equal to an inner edge goes to the bucket on its right;
+            # below-min lands in bucket 0, above-max in the last bucket.
+            r_counts = np.bincount(np.searchsorted(inner, r, side="right"), minlength=n_buckets)
+            l_counts = np.bincount(np.searchsorted(inner, l, side="right"), minlength=n_buckets)
+
+        r_share = np.clip(r_counts / max(len(r), 1), eps, None)
+        l_share = np.clip(l_counts / max(len(l), 1), eps, None)
+        value = float(np.sum((l_share - r_share) * np.log(l_share / r_share)))
+
+        psi[name] = round(value, 4)
+        if value > threshold:
+            drifted.append(name)
+
+    return {"psi": psi, "drifted": drifted}
 
 # Step 13 - shadow_compare (not yet solved)
 # TODO: implement
